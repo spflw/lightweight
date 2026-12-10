@@ -132,7 +132,7 @@ def test_prompt_names_the_real_transcript_path(tmp_path):
             f"{h / 'transcript.json'}; you will see it on the next turn.") in sent
     assert "Tool: bash." in sent and "finish" not in sent
     assert "When the task is done, reply without calling a tool" in sent
-    assert [t["name"] for t in srv.requests[0]["tools"]] == ["bash"]
+    assert [t["name"] for t in srv.requests[0]["tools"]] == ["read", "edit", "write", "find", "grep", "view_image", "bash"]
     assert "setsid" not in json.dumps(srv.requests[0]["tools"])     # not on macOS; nohup is everywhere
 
 
@@ -502,7 +502,7 @@ def test_view_image_is_no_longer_a_tool(tmp_path):
     finally:
         srv.close()
     outs = [i["output"] for i in transcript(h) if i.get("type") == "function_call_output"]
-    assert outs[0] == "unknown tool view_image"
+    assert outs[0] == "view_image: image file not found: img.png"
 
 
 def test_image_rejected_by_the_api_is_dropped_instead_of_killing_the_run(tmp_path):

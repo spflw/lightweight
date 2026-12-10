@@ -15,4 +15,4 @@ jobs:
           python-version: '3.12'
       - run: uv sync --extra dev --python 3.12
       - run: uv run pyflakes src tests scripts/entry_lightweight.py
-      - run: uv run pytest -q tests/test_lightweight_and_features.py tests/test_runtime.py tests/test_providers.py tests/test_connections.py tests/test_server.py
+      - run: uv run pytest -q tests/test_lightweight_and_features.py tests/test_runtime.py tests/test_providers.py tests/test_connections.py

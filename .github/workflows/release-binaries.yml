@@ -83,8 +83,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/* --clobber
+          if gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" -R "${{ github.repository }}" release-assets/* --clobber
           else
-            gh release create "$TAG" release-assets/*               --title "lightweight $TAG"               --notes "Standalone binaries for lightweight (macOS arm64/x64 and Linux x64/arm64)."
+            gh release create "$TAG" -R "${{ github.repository }}" release-assets/*               --title "lightweight $TAG"               --notes "Standalone binaries for lightweight (macOS arm64/x64 and Linux x64/arm64)."
           fi

@@ -24,6 +24,10 @@ try:
     from harbor.agents.base import BaseAgent
     from harbor.environments.base import BaseEnvironment
     from harbor.models.agent.context import AgentContext
+    try:
+        from harbor.agents.capabilities import AgentCapabilities
+    except ImportError:
+        AgentCapabilities = None  # type: ignore[assignment,misc]
 except ImportError as exc:      # not a dependency of freehand-ai: only benchmark runs need it, and it needs Python 3.12
     raise ImportError("the Harbor adapter needs the harbor package, which Freehand does not install: "
                       "`pip install harbor` (Python 3.12 or later) in the environment that runs `harbor run`") from exc
@@ -54,6 +58,8 @@ def _coerce(raw: str, like: Any) -> Any:
 
 class FreehandAgent(BaseAgent):
     SUPPORTS_ATIF = False
+    if AgentCapabilities is not None:
+        capabilities = AgentCapabilities(base_url=True, reasoning_effort=True)
 
     def __init__(self, logs_dir: Path, model_name: str | None = None, logger: logging.Logger | None = None,
                  mcp_servers=None, skills_dir: str | None = None, *args, extra_env=None, load_trajectory=None,
@@ -89,6 +95,8 @@ class FreehandAgent(BaseAgent):
         cfg.update(pricing_per_token={"input": 1e-5, "cached_input": 1e-6, "output": 5e-5})
         if self.model_name:
             cfg["model"] = self.model_name.split("/", 1)[-1]
+        if "base_url" in self.overrides and "api_base" not in self.overrides:
+            self.overrides["api_base"] = self.overrides.pop("base_url")
         for key, raw in self.overrides.items():
             if key in cfg and key != "_doc":
                 cfg[key] = _coerce(raw if isinstance(raw, (dict, list)) else str(raw), cfg[key])

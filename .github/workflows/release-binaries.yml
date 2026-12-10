@@ -1,0 +1,90 @@
+name: Release Binaries
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.5)'
+        required: true
+        default: 'v0.1.5'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.artifact }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            artifact: lightweight-macos-arm64
+          - os: macos-15-intel
+            artifact: lightweight-macos-x64
+          - os: ubuntu-24.04
+            artifact: lightweight-linux-x64
+          - os: ubuntu-24.04-arm
+            artifact: lightweight-linux-arm64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.12'
+
+      - name: Sync dependencies
+        run: uv sync --python 3.12
+
+      - name: Build standalone binary
+        run: |
+          uv run --python 3.12 --with pyinstaller pyinstaller             --noconfirm --clean --onefile --name "lightweight"             --distpath dist --workpath build/pyi --specpath build/pyi             --collect-all freehand --collect-all anthropic --collect-all prompt_toolkit --collect-all rich             --hidden-import freehand.terminal_child             --hidden-import freehand.acp_mcp             --hidden-import freehand.__main__             "scripts/entry_lightweight.py"
+          mv "dist/lightweight" "dist/${{ matrix.artifact }}"
+          chmod +x "dist/${{ matrix.artifact }}"
+
+      - name: Smoke test binary
+        run: |
+          TMPH="$(mktemp -d)"
+          FREEHAND_HOME="$TMPH" "./dist/${{ matrix.artifact }}" --version
+          FREEHAND_HOME="$TMPH" "./dist/${{ matrix.artifact }}" --help >/dev/null
+          rm -rf "$TMPH"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download all binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        working-directory: release-assets
+        run: |
+          ls -lh
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/*               --title "lightweight $TAG"               --notes "Standalone binaries for lightweight (macOS arm64/x64 and Linux x64/arm64)."
+          fi

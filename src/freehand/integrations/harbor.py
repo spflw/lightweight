@@ -29,6 +29,7 @@ except ImportError as exc:      # not a dependency of freehand-ai: only benchmar
                       "`pip install harbor` (Python 3.12 or later) in the environment that runs `harbor run`") from exc
 
 import freehand
+from freehand import session
 
 log = logging.getLogger("freehand.harbor")
 PKG = Path(__file__).resolve().parents[1]
@@ -61,6 +62,7 @@ class FreehandAgent(BaseAgent):
                          load_trajectory=load_trajectory, environment_logs_dir=environment_logs_dir)
         self.overrides: dict[str, Any] = dict(kwargs)
         self.root = str(self.overrides.pop("session_root", "/freehand"))
+        self.system_prompt_arg = self.overrides.pop("system_prompt", None)
         self._user = "root"
         self._context: AgentContext | None = None
         self._t0 = 0.0
@@ -92,6 +94,8 @@ class FreehandAgent(BaseAgent):
                 cfg[key] = _coerce(raw if isinstance(raw, (dict, list)) else str(raw), cfg[key])
             else:
                 self.logger.warning("freehand: ignoring unknown agent kwarg %s", key)
+        if cfg.get("harness_mode") == "lightweight" and "compaction" not in self.overrides:
+            cfg["compaction"] = {"enabled": True}
         return cfg
 
     # The in-container harness is pure stdlib, so an image without python3 only needs the distro package: the harness
@@ -168,7 +172,13 @@ class FreehandAgent(BaseAgent):
             src = tmp / "harness"
             shutil.copytree(RUNTIME, src, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
             src.chmod(0o755)  # copytree preserves a checkout's private root mode; non-root task users must read it.
-            shutil.copy2(PROMPT, tmp / "prompt.md")
+            custom_sp = session.resolve_system_prompt(str(self.system_prompt_arg)) if self.system_prompt_arg is not None else None
+            prompt_text = session.compose_prompt(
+                cfg.get("harness_mode", "darkmode"),
+                custom_system_prompt=custom_sp,
+                interactive=False,
+            )
+            (tmp / "prompt.md").write_text(prompt_text, encoding="utf-8")
             for f in src.rglob("*"):
                 f.chmod(0o755 if (f.is_dir() or f.suffix == ".sh" or f.name == "agent.py") else 0o644)
             (tmp / "prompt.md").chmod(0o644)
